@@ -168,6 +168,26 @@ if __name__ == '__main__':
     assert args.height % 32 == 0 and args.width % 32 == 0, \
         'height and width must be divisible by 32'
 
+    # max_disp is NOT free-form, and an invalid value fails deep inside the
+    # graph with a shape error that says nothing about the cause.
+    #
+    #   multiple of 32 — the cost volume is built at max_disp//4, the hourglass
+    #     halves that three times (three stride-2 3D convs) and conv_patch
+    #     strides 4 over it, so max_disp//4 must be divisible by 8.
+    #   at most 416 — CostVolumeDisparityAttention builds a sinusoidal
+    #     PositionalEmbedding sized from the TRAINING config (max_len =
+    #     416//16 = 26) and raises when the token count exceeds it. The
+    #     checkpoint was trained at max_disp=416, so that is the hard ceiling
+    #     regardless of what is passed here.
+    assert args.max_disp % 32 == 0, (
+        f'max_disp must be divisible by 32 (got {args.max_disp}): the cost '
+        'volume is built at max_disp//4 and then downsampled by 8 in the '
+        'hourglass.')
+    assert args.max_disp <= 416, (
+        f'max_disp must be <= 416 (got {args.max_disp}): the checkpoint\'s '
+        'PositionalEmbedding was built with max_len = 416//16 = 26 tokens and '
+        'raises above that.')
+
     os.makedirs(args.save_path, exist_ok=True)
     torch.autograd.set_grad_enabled(False)
 
